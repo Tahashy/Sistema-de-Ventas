@@ -16,6 +16,8 @@ import Configuracion from './modules/configuracion/Configuracion';
 import useWindowSize from './hooks/useWindowSize';
 import { LanguageProvider } from './modules/configuracion/LanguageContext';
 import useImpresionAutomatica from './hooks/useImpresionAutomatica';
+import { NotificacionesProvider } from './context/NotificacionesContext';
+import AlertaNuevoPedidoBanner from './components/AlertaNuevoPedidoBanner';
 
 // Route configuration
 const routes = [
@@ -94,8 +96,9 @@ function AppLayout() {
   };
 
   return (
-    <>
+    <NotificacionesProvider restauranteId={restaurante?.id}>
       <Toast />
+      <AlertaNuevoPedidoBanner />
       <div style={{
         display: 'flex',
         minHeight: '100vh',
@@ -202,7 +205,7 @@ function AppLayout() {
           </main>
         </div>
       </div>
-    </>
+    </NotificacionesProvider>
   );
 }
 
