@@ -427,13 +427,7 @@ const ModalNuevoPedido = ({ restauranteId, restaurante = { nombre: 'Restaurante'
                 setMostrarConfirmacion(true);
                 onSuccess(); // Refrescar lista de fondo
 
-                // Registrar de inmediato en Set global para evitar que Realtime duplique la impresión
-                if (typeof window !== 'undefined') {
-                    window.__pedidosProcesadosAuto = window.__pedidosProcesadosAuto || new Set();
-                    window.__pedidosProcesadosAuto.add(pedidoId);
-                }
-
-                // Auto-impresión inmediata local si está configurada
+                // Auto-impresión inmediata local si está configurada (deduplicada en printQueueService)
                 imprimirPedidoAutomatico(pedidoCompleto, restaurante);
             }
 

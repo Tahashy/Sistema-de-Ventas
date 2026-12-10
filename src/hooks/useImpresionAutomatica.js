@@ -92,15 +92,13 @@ export const useImpresionAutomatica = (restauranteId, restaurante) => {
                     console.info('[AutoPrint] Realtime INSERT pedido:', nuevoPedidoId);
                     if (!nuevoPedidoId) return;
 
-                    // Si ya fue impreso localmente por el modal de creación, OMITIR INMEDIATAMENTE
-                    if (typeof window !== 'undefined' && window.__pedidosProcesadosAuto?.has(nuevoPedidoId)) {
-                        return;
-                    }
-
-                    // Registrarlo de inmediato para evitar que eventos simultáneos lo tomen dos veces
+                    // Evitar lanzar múltiples timers Realtime para el mismo pedido
                     if (typeof window !== 'undefined') {
-                        window.__pedidosProcesadosAuto = window.__pedidosProcesadosAuto || new Set();
-                        window.__pedidosProcesadosAuto.add(nuevoPedidoId);
+                        window.__realtimePedidosEnVuelo = window.__realtimePedidosEnVuelo || new Set();
+                        if (window.__realtimePedidosEnVuelo.has(nuevoPedidoId)) {
+                            return;
+                        }
+                        window.__realtimePedidosEnVuelo.add(nuevoPedidoId);
                     }
 
                     const estado = payload?.new?.estado;

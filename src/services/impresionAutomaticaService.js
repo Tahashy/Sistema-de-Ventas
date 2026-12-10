@@ -50,11 +50,10 @@ export const imprimirPedidoAutomatico = async (pedido, restaurante) => {
 
     // Evitar imprimir dos veces el mismo pedido nuevo (en memoria o tras recarga)
     const procesados = getPedidosProcesados();
-    if (procesados.has(pedido.id) || printQueueService.hasDedupKey(`auto_pedido_${pedido.id}`)) {
+    if (procesados.has(pedido.id)) {
         console.info('[AutoPrint] Pedido ya procesado:', pedido.id);
         return false;
     }
-    procesados.add(pedido.id);
 
     try {
         let seEncolo = false;
@@ -70,18 +69,21 @@ export const imprimirPedidoAutomatico = async (pedido, restaurante) => {
                 for (let idx = 0; idx < impresorasCocina.length; idx++) {
                     const imp = impresorasCocina[idx];
                     const esUltima = idx === impresorasCocina.length - 1 && config.tipo !== 'ambas';
-                    impresionService.enviarAlPlugin(opsCocina, imp.ip, {
-                        dedupKey: `auto_pedido_${pedido.id}_cocina_${imp.ip}`,
-                        persistent: true,
-                        meta: {
-                            esAutomatico: true,
-                            esAdicional: false,
-                            pedidoId: esUltima ? pedido.id : null,
-                            itemIds: esUltima ? itemIds : [],
-                            numeroPedido: idx === 0 ? numeroPedido : null
-                        }
-                    });
-                    seEncolo = true;
+                    const dedupKey = `auto_pedido_${pedido.id}_cocina_${imp.ip}`;
+                    if (!printQueueService.hasDedupKey(dedupKey)) {
+                        impresionService.enviarAlPlugin(opsCocina, imp.ip, {
+                            dedupKey,
+                            persistent: true,
+                            meta: {
+                                esAutomatico: true,
+                                esAdicional: false,
+                                pedidoId: esUltima ? pedido.id : null,
+                                itemIds: esUltima ? itemIds : [],
+                                numeroPedido: idx === 0 ? numeroPedido : null
+                            }
+                        });
+                        seEncolo = true;
+                    }
                 }
             } else {
                 console.warn('Auto-impresión: No hay impresoras de tipo cocina configuradas.');
@@ -96,25 +98,30 @@ export const imprimirPedidoAutomatico = async (pedido, restaurante) => {
                 for (let idx = 0; idx < impresorasCaja.length; idx++) {
                     const imp = impresorasCaja[idx];
                     const esUltima = idx === impresorasCaja.length - 1;
-                    impresionService.enviarAlPlugin(opsCaja, imp.ip, {
-                        dedupKey: `auto_pedido_${pedido.id}_caja_${imp.ip}`,
-                        persistent: true,
-                        meta: {
-                            esAutomatico: true,
-                            esAdicional: false,
-                            pedidoId: esUltima ? pedido.id : null,
-                            itemIds: esUltima ? itemIds : [],
-                            numeroPedido: (config.tipo === 'caja' && idx === 0) ? numeroPedido : null
-                        }
-                    });
-                    seEncolo = true;
+                    const dedupKey = `auto_pedido_${pedido.id}_caja_${imp.ip}`;
+                    if (!printQueueService.hasDedupKey(dedupKey)) {
+                        impresionService.enviarAlPlugin(opsCaja, imp.ip, {
+                            dedupKey,
+                            persistent: true,
+                            meta: {
+                                esAutomatico: true,
+                                esAdicional: false,
+                                pedidoId: esUltima ? pedido.id : null,
+                                itemIds: esUltima ? itemIds : [],
+                                numeroPedido: (config.tipo === 'caja' && idx === 0) ? numeroPedido : null
+                            }
+                        });
+                        seEncolo = true;
+                    }
                 }
             } else {
                 console.warn('Auto-impresión: No hay impresoras de tipo caja configuradas.');
             }
         }
 
-        if (!seEncolo) {
+        if (seEncolo) {
+            procesados.add(pedido.id);
+        } else {
             console.warn('Auto-impresión: Ninguna impresora ejecutó la orden.');
         }
         return seEncolo;
