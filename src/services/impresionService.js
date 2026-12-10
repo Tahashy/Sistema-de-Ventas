@@ -6,6 +6,7 @@ import * as qz from 'qz-tray';
 import { formatearFechaHora, sanitizarNombreMesa } from '../modules/pedidos/utils/pedidoHelpers';
 import { certificate } from './qz-certificate';
 import { privateKey } from './qz-private-key';
+import { printQueueService } from './printQueueService';
 
 // Convierte PEM a ArrayBuffer para Web Crypto API
 function pemToArrayBuffer(pem) {
@@ -79,19 +80,28 @@ export const impresionService = {
     },
 
     /**
-     * Envía una lista de comandos RAW a una impresora específica
+     * Envía una lista de comandos RAW directamente a QZ Tray (usado internamente por la cola)
      */
-    enviarAlPlugin: async (operaciones, nombreImpresora) => {
+    _enviarDirectoQZ: async (operaciones, nombreImpresora) => {
+        await impresionService.conectar();
+        const config = qz.configs.create(nombreImpresora);
+        await qz.print(config, operaciones);
+        return true;
+    },
+
+    /**
+     * Encola una lista de comandos RAW para impresión secuencial persistente en QZ Tray
+     */
+    enviarAlPlugin: async (operaciones, nombreImpresora, options = {}) => {
         try {
-            await impresionService.conectar();
-
-            const config = qz.configs.create(nombreImpresora);
-
-            // QZ Tray espera los comandos ESC/POS tal cual o a través de su API de dibujo
-            // Para máxima compatibilidad con el código anterior, convertimos los comandos
-            await qz.print(config, operaciones);
-
-            return true;
+            return await printQueueService.enqueue({
+                operaciones,
+                nombreImpresora,
+                dedupKey: options.dedupKey || null,
+                persistent: options.persistent !== false,
+                maxAttempts: options.maxAttempts,
+                meta: options.meta || null
+            });
         } catch (error) {
             console.error('Error de impresión QZ:', error);
             throw error;
@@ -275,3 +285,9 @@ export const impresionService = {
         return [data];
     }
 };
+
+// Registrar el ejecutor de QZ Tray en la cola persistente e iniciar recuperación si hay trabajos pendientes
+printQueueService.registerExecutor(impresionService._enviarDirectoQZ);
+if (typeof window !== 'undefined') {
+    printQueueService.init();
+}

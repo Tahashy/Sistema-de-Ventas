@@ -89,10 +89,10 @@ export const impresorasService = {
     getAutoPrintConfig: () => {
         try {
             const data = localStorage.getItem('mirkos_autoprint');
-            return data ? JSON.parse(data) : { activo: false, tipo: 'cocina' };
+            return data ? JSON.parse(data) : { activo: true, tipo: 'cocina' };
         } catch (error) {
             console.error('Error cargando configuración de auto-impresión:', error);
-            return { activo: false, tipo: 'cocina' };
+            return { activo: true, tipo: 'cocina' };
         }
     },
 

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { supabase } from '../services/supabaseClient';
 import { impresorasService } from '../services/impresorasService';
 import { imprimirPedidoAutomatico, imprimirAdicionalesAutomatico } from '../services/impresionAutomaticaService';
+import { printQueueService } from '../services/printQueueService';
 
 /**
  * Hook para escuchar nuevos pedidos y adicionales en tiempo real (Supabase Realtime)
@@ -9,6 +10,9 @@ import { imprimirPedidoAutomatico, imprimirAdicionalesAutomatico } from '../serv
  */
 export const useImpresionAutomatica = (restauranteId, restaurante) => {
     useEffect(() => {
+        // Reanudar cualquier trabajo de impresión pendiente tras una recarga de página
+        printQueueService.init();
+
         if (!restauranteId) return;
 
         const procesarPedidoRealtime = async (pedidoId, intento = 1) => {

@@ -1,6 +1,6 @@
-import { supabase } from './supabaseClient';
 import { impresionService } from './impresionService';
 import { impresorasService } from './impresorasService';
+import { printQueueService } from './printQueueService';
 import { showToast } from '../components/Toast';
 
 // Set global en window para deduplicar de forma infalible entre módulos y eventos Realtime
@@ -46,24 +46,38 @@ export const imprimirPedidoAutomatico = async (pedido, restaurante) => {
         return false;
     }
 
-    // Evitar imprimir dos veces el mismo pedido nuevo
+    // Evitar imprimir dos veces el mismo pedido nuevo (en memoria o tras recarga)
     const procesados = getPedidosProcesados();
-    if (procesados.has(pedido.id)) {
+    if (procesados.has(pedido.id) || printQueueService.hasDedupKey(`auto_pedido_${pedido.id}`)) {
         return false;
     }
     procesados.add(pedido.id);
 
     try {
-        let seImprimio = false;
+        let seEncolo = false;
+        const itemIds = (pedido.pedido_items || []).map((i) => i.id).filter(Boolean);
+        const numeroPedido = pedido.orden_dia || pedido.numero_pedido;
 
         // 1. Imprimir comanda de cocina si está configurado
         if (config.tipo === 'cocina' || config.tipo === 'ambas') {
             const impresorasCocina = getImpresorasUnicas('cocina');
             if (impresorasCocina.length > 0) {
                 const opsCocina = impresionService.formatearComanda(pedido);
-                for (const imp of impresorasCocina) {
-                    await impresionService.enviarAlPlugin(opsCocina, imp.ip);
-                    seImprimio = true;
+                for (let idx = 0; idx < impresorasCocina.length; idx++) {
+                    const imp = impresorasCocina[idx];
+                    const esUltima = idx === impresorasCocina.length - 1 && config.tipo !== 'ambas';
+                    impresionService.enviarAlPlugin(opsCocina, imp.ip, {
+                        dedupKey: `auto_pedido_${pedido.id}_cocina_${imp.ip}`,
+                        persistent: true,
+                        meta: {
+                            esAutomatico: true,
+                            esAdicional: false,
+                            pedidoId: esUltima ? pedido.id : null,
+                            itemIds: esUltima ? itemIds : [],
+                            numeroPedido: idx === 0 ? numeroPedido : null
+                        }
+                    });
+                    seEncolo = true;
                 }
             } else {
                 console.warn('Auto-impresión: No hay impresoras de tipo cocina configuradas.');
@@ -75,41 +89,33 @@ export const imprimirPedidoAutomatico = async (pedido, restaurante) => {
             const impresorasCaja = getImpresorasUnicas('caja');
             if (impresorasCaja.length > 0) {
                 const opsCaja = impresionService.formatearTicket(pedido, { restaurante });
-                for (const imp of impresorasCaja) {
-                    await impresionService.enviarAlPlugin(opsCaja, imp.ip);
-                    seImprimio = true;
+                for (let idx = 0; idx < impresorasCaja.length; idx++) {
+                    const imp = impresorasCaja[idx];
+                    const esUltima = idx === impresorasCaja.length - 1;
+                    impresionService.enviarAlPlugin(opsCaja, imp.ip, {
+                        dedupKey: `auto_pedido_${pedido.id}_caja_${imp.ip}`,
+                        persistent: true,
+                        meta: {
+                            esAutomatico: true,
+                            esAdicional: false,
+                            pedidoId: esUltima ? pedido.id : null,
+                            itemIds: esUltima ? itemIds : [],
+                            numeroPedido: (config.tipo === 'caja' && idx === 0) ? numeroPedido : null
+                        }
+                    });
+                    seEncolo = true;
                 }
             } else {
                 console.warn('Auto-impresión: No hay impresoras de tipo caja configuradas.');
             }
         }
 
-        if (seImprimio) {
-            showToast(
-                `🖨️ Pedido #${pedido.orden_dia || pedido.numero_pedido} impreso automáticamente`,
-                'info'
-            );
-
-            // Actualizar estado en Supabase
-            const itemIds = (pedido.pedido_items || []).map((i) => i.id).filter(Boolean);
-            if (itemIds.length > 0) {
-                await supabase
-                    .from('pedido_items')
-                    .update({ impreso: true })
-                    .in('id', itemIds);
-
-                await supabase
-                    .from('pedidos')
-                    .update({ tiene_productos_sin_imprimir: false })
-                    .eq('id', pedido.id);
-            }
-            return true;
-        } else {
+        if (!seEncolo) {
             console.warn('Auto-impresión: Ninguna impresora ejecutó la orden.');
-            return false;
         }
+        return seEncolo;
     } catch (error) {
-        console.error('Error al imprimir pedido automáticamente:', error);
+        console.error('Error al encolar pedido automático:', error);
         showToast('Error en auto-impresión. Verifica que QZ Tray esté abierto.', 'warning');
         return false;
     }
@@ -144,27 +150,24 @@ export const imprimirAdicionalesAutomatico = async (pedido, nuevosItems, restaur
         };
 
         const opsCocina = impresionService.formatearComanda(pedidoAdicional);
-        for (const imp of impresorasCocina) {
-            await impresionService.enviarAlPlugin(opsCocina, imp.ip);
-        }
-
-        showToast(
-            `🖨️ Agregados de #${pedido.orden_dia || pedido.numero_pedido} impresos en cocina`,
-            'info'
-        );
-
-        // Marcar items como impresos en base de datos si tienen ID
         const itemIds = nuevosItems.map(i => i.id || i.item_id).filter(Boolean);
-        if (itemIds.length > 0) {
-            await supabase
-                .from('pedido_items')
-                .update({ impreso: true })
-                .in('id', itemIds);
+        const itemKey = itemIds.length > 0 ? itemIds.join(',') : Date.now();
+        const numeroPedido = pedido.orden_dia || pedido.numero_pedido;
 
-            await supabase
-                .from('pedidos')
-                .update({ tiene_productos_sin_imprimir: false })
-                .eq('id', pedido.id);
+        for (let idx = 0; idx < impresorasCocina.length; idx++) {
+            const imp = impresorasCocina[idx];
+            const esUltima = idx === impresorasCocina.length - 1;
+            impresionService.enviarAlPlugin(opsCocina, imp.ip, {
+                dedupKey: itemIds.length > 0 ? `auto_adicional_${pedido.id}_${itemKey}_${imp.ip}` : null,
+                persistent: true,
+                meta: {
+                    esAutomatico: true,
+                    esAdicional: true,
+                    pedidoId: esUltima ? pedido.id : null,
+                    itemIds: esUltima ? itemIds : [],
+                    numeroPedido: idx === 0 ? numeroPedido : null
+                }
+            });
         }
 
         return true;
