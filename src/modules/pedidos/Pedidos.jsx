@@ -1,6 +1,7 @@
 // src/modules/pedidos/Pedidos.jsx
 
 import React, { useState, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Search, ShoppingBag, Grid3x3, List } from 'lucide-react';
 import { supabase } from '../../services/supabaseClient';
 import { showToast } from '../../components/Toast';
@@ -89,6 +90,8 @@ const Pedidos = ({ restauranteId, restaurante, isAdmin, userId, openNewOrderModa
         }
     };
     const { isMobile } = useWindowSize();
+    const location = useLocation();
+    const navigate = useNavigate();
 
     const [productos, setProductos] = useState([]);
     const [filtroEstado, setFiltroEstado] = useState('todos');
@@ -158,6 +161,78 @@ const Pedidos = ({ restauranteId, restaurante, isAdmin, userId, openNewOrderModa
     useEffect(() => {
         cargarProductos();
     }, [restauranteId]);
+
+    // Abrir detalle de pedido o vista lista cuando se navega desde Notificaciones
+    useEffect(() => {
+        const params = new URLSearchParams(location.search);
+        const queryPedidoId = params.get('pedido');
+        const statePedidoId = location.state?.selectedPedidoId;
+        const targetPedidoId = queryPedidoId || statePedidoId;
+
+        if (location.state?.clearSelectedPedido) {
+            setMostrarDetalle(false);
+            setPedidoSeleccionado(null);
+            setVistaActiva('lista');
+            navigate('/pedidos', { replace: true, state: {} });
+            return;
+        }
+
+        if (!targetPedidoId) return;
+
+        let cancelled = false;
+
+        const abrirPedidoDesdeNotificacion = async () => {
+            setVistaActiva('lista');
+
+            const localPedido = pedidos.find(p => p.id === targetPedidoId);
+            if (localPedido) {
+                if (!cancelled) {
+                    setPedidoSeleccionado(localPedido);
+                    setMostrarDetalle(true);
+                    navigate('/pedidos', { replace: true, state: {} });
+                }
+                return;
+            }
+
+            try {
+                const { data, error } = await supabase
+                    .from('pedidos')
+                    .select(`
+                        *,
+                        pedido_items (
+                            id,
+                            producto_id,
+                            cantidad,
+                            precio_unitario,
+                            subtotal,
+                            producto_nombre,
+                            agregados,
+                            notas,
+                            impreso
+                        ),
+                        usuarios (
+                            nombre
+                        )
+                    `)
+                    .eq('id', targetPedidoId)
+                    .maybeSingle();
+
+                if (!cancelled && !error && data) {
+                    setPedidoSeleccionado(data);
+                    setMostrarDetalle(true);
+                    navigate('/pedidos', { replace: true, state: {} });
+                }
+            } catch (err) {
+                console.error('Error abriendo pedido desde notificación:', err);
+            }
+        };
+
+        abrirPedidoDesdeNotificacion();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [location.search, location.state, pedidos, navigate]);
 
     // Check if we should auto-open the new order modal (from Navbar button)
     useEffect(() => {

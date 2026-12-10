@@ -252,8 +252,9 @@ const Navbar = ({ restaurante, onNuevoPedido, darkMode, setDarkMode, setSidebarO
                     <div
                       key={n.id}
                       onClick={() => {
+                        marcarComoLeidas();
                         setShowDropdown(false);
-                        navigate('/pedidos');
+                        navigate(`/pedidos?pedido=${n.id}`, { state: { selectedPedidoId: n.id, ts: Date.now() } });
                       }}
                       style={{
                         padding: '12px 16px',
@@ -290,7 +291,7 @@ const Navbar = ({ restaurante, onNuevoPedido, darkMode, setDarkMode, setSidebarO
                     onClick={() => {
                       marcarComoLeidas();
                       setShowDropdown(false);
-                      navigate('/pedidos');
+                      navigate('/pedidos', { state: { clearSelectedPedido: true, ts: Date.now() } });
                     }}
                     style={{
                       border: 'none',
