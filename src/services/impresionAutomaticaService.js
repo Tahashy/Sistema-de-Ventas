@@ -42,13 +42,16 @@ export const imprimirPedidoAutomatico = async (pedido, restaurante) => {
 
     // Verificar si la impresión automática está activada
     const config = impresorasService.getAutoPrintConfig();
+    console.info('[AutoPrint] Config:', config, 'Pedido:', pedido.id);
     if (!config || !config.activo) {
+        console.info('[AutoPrint] Desactivado en configuración.');
         return false;
     }
 
     // Evitar imprimir dos veces el mismo pedido nuevo (en memoria o tras recarga)
     const procesados = getPedidosProcesados();
     if (procesados.has(pedido.id) || printQueueService.hasDedupKey(`auto_pedido_${pedido.id}`)) {
+        console.info('[AutoPrint] Pedido ya procesado:', pedido.id);
         return false;
     }
     procesados.add(pedido.id);
@@ -61,6 +64,7 @@ export const imprimirPedidoAutomatico = async (pedido, restaurante) => {
         // 1. Imprimir comanda de cocina si está configurado
         if (config.tipo === 'cocina' || config.tipo === 'ambas') {
             const impresorasCocina = getImpresorasUnicas('cocina');
+            console.info('[AutoPrint] Impresoras cocina encontradas:', impresorasCocina.map(i => i.ip));
             if (impresorasCocina.length > 0) {
                 const opsCocina = impresionService.formatearComanda(pedido);
                 for (let idx = 0; idx < impresorasCocina.length; idx++) {

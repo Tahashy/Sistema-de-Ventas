@@ -89,6 +89,7 @@ export const useImpresionAutomatica = (restauranteId, restaurante) => {
                 },
                 (payload) => {
                     const nuevoPedidoId = payload?.new?.id;
+                    console.info('[AutoPrint] Realtime INSERT pedido:', nuevoPedidoId);
                     if (!nuevoPedidoId) return;
 
                     // Si ya fue impreso localmente por el modal de creación, OMITIR INMEDIATAMENTE
@@ -123,7 +124,9 @@ export const useImpresionAutomatica = (restauranteId, restaurante) => {
                     }
                 }
             )
-            .subscribe();
+            .subscribe((status) => {
+                console.info('[AutoPrint] Canal Realtime:', status);
+            });
 
         return () => {
             supabase.removeChannel(canal);

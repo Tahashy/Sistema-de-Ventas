@@ -220,6 +220,7 @@ const processQueue = async () => {
                     await new Promise(r => setTimeout(r, JOB_COOLDOWN_MS));
                 }
             } catch (error) {
+                console.warn('[PrintQueue] Error ejecutando impresión:', job.id, job.nombreImpresora, error);
                 const attempts = (job.attempts || 0) + 1;
                 const maxAttempts = job.maxAttempts || MAX_ATTEMPTS;
 
